@@ -58,7 +58,20 @@
           "title": "AWS 관측소 추가",
           "description": "관측소 이름, 지역 또는 번호로 검색한 뒤 목록에서 선택하세요. 센서는 약 5분마다 갱신됩니다.",
           "data": {
-            "aws_station_id": "관측소"
+            "aws_station_id": "관측소",
+            "keep_last_value": "마지막 값 유지"
+          },
+          "data_description": {
+            "keep_last_value": "새 관측에서 결측인 항목은 마지막으로 받은 값을 계속 보여줍니다(강수량 포함). 값의 관측 시각은 observation_time 속성으로 확인하세요."
+          }
+        },
+        "reconfigure": {
+          "title": "AWS 관측소 설정",
+          "data": {
+            "keep_last_value": "마지막 값 유지"
+          },
+          "data_description": {
+            "keep_last_value": "새 관측에서 결측인 항목은 마지막으로 받은 값을 계속 보여줍니다(강수량 포함). 값의 관측 시각은 observation_time 속성으로 확인하세요."
           }
         }
       },
@@ -67,10 +80,12 @@
         "already_configured": "이미 추가된 관측소입니다."
       },
       "abort": {
-        "already_configured": "이미 추가된 관측소입니다."
+        "already_configured": "이미 추가된 관측소입니다.",
+        "reconfigure_successful": "설정을 변경했습니다."
       },
       "initiate_flow": {
-        "user": "AWS 관측소 추가"
+        "user": "AWS 관측소 추가",
+        "reconfigure": "AWS 관측소 설정"
       },
       "entry_type": "AWS 관측소"
     }

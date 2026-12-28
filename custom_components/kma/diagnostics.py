@@ -150,6 +150,7 @@ def _aws_diagnostics(
         "station_id": coordinator.aws_station_id,
         "status": redact_auth_key(coordinator.aws_status),
         "observation_fresh": coordinator.aws_observation_fresh,
+        "keep_last_value": coordinator.keep_last_value,
         "observation": observation,
         "last_attempt": (
             dt_util.as_local(data["last_attempt"]).isoformat()

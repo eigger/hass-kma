@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.kma.api import KmaApiError, KmaAuthError
 from custom_components.kma.config_flow import CONF_AUTH_KEY, CONF_ZONE_ID
 from custom_components.kma.const import (
+    CONF_AWS_KEEP_LAST_VALUE,
     CONF_AWS_STATION_ID,
     DOMAIN,
     SUBENTRY_TYPE_AWS_STATION,
@@ -171,6 +172,52 @@ async def test_aws_station_subentry_flow(
     )
     assert result2["type"] is FlowResultType.CREATE_ENTRY
     assert result2["data"][CONF_AWS_STATION_ID] == 119
+    assert result2["data"][CONF_AWS_KEEP_LAST_VALUE] is False
+
+
+async def test_aws_station_subentry_reconfigure_keep_last_value(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Reconfiguring a station changes only the keep-last-value option."""
+    subentry = next(
+        sub
+        for sub in mock_config_entry.subentries.values()
+        if sub.subentry_type == SUBENTRY_TYPE_AWS_STATION
+    )
+    result = await mock_config_entry.start_subentry_reconfigure_flow(
+        hass, subentry.subentry_id
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {CONF_AWS_KEEP_LAST_VALUE: True},
+    )
+    assert result2["type"] is FlowResultType.ABORT
+    assert result2["reason"] == "reconfigure_successful"
+
+    updated = mock_config_entry.subentries[subentry.subentry_id]
+    assert updated.data[CONF_AWS_KEEP_LAST_VALUE] is True
+    assert updated.data[CONF_AWS_STATION_ID] == 108
+
+
+async def test_aws_station_subentry_flow_with_keep_last_value(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """The option chosen while adding a station is stored."""
+    result = await hass.config_entries.subentries.async_init(
+        (mock_config_entry.entry_id, SUBENTRY_TYPE_AWS_STATION),
+        context={"source": config_entries.SOURCE_USER},
+    )
+    result2 = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {CONF_AWS_STATION_ID: "119", CONF_AWS_KEEP_LAST_VALUE: True},
+    )
+    assert result2["type"] is FlowResultType.CREATE_ENTRY
+    assert result2["data"][CONF_AWS_KEEP_LAST_VALUE] is True
 
 
 async def test_aws_station_subentry_already_configured(

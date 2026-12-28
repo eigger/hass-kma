@@ -55,6 +55,7 @@ def _coordinator(
     coordinator.aws_observation_fresh = fresh
     coordinator.aws_status = status
     coordinator.aws_station_id = station
+    coordinator.keep_last_value = False
     coordinator.aws_unique_key = f"{entry_id}_aws_{station}"
     coordinator.last_update_success = True
     coordinator.data = {"error_count": 2}
@@ -420,3 +421,71 @@ def test_restored_value_with_different_unit_is_ignored() -> None:
 
     assert sensor.available is False
     assert sensor.native_value is None
+
+
+def _keeping(obs):
+    coordinator = _coordinator(obs)
+    coordinator.keep_last_value = True
+    coordinator.is_observation_fresh = lambda observed_at: observed_at > OBSERVED_AT
+    return coordinator
+
+
+def test_missing_field_is_unknown_when_keep_last_value_is_off() -> None:
+    coordinator = _coordinator(_obs())
+    sensor = _sensor(_by_key("aws_rain_15m"), coordinator)
+    assert sensor.native_value == 0.5
+
+    coordinator.aws_observation = _obs(rain_15m=None)
+
+    assert sensor.native_value is None
+
+
+def test_keep_last_value_holds_missing_field_with_its_observation_time() -> None:
+    coordinator = _keeping(_obs())
+    sensor = _sensor(_by_key("aws_rain_15m"), coordinator)
+    assert sensor.native_value == 0.5
+
+    later = OBSERVED_AT + datetime.timedelta(minutes=5)
+    coordinator.aws_observation = _obs(observed_at=later, rain_15m=None)
+
+    assert sensor.native_value == 0.5
+    assert sensor.extra_state_attributes["observation_time"] == OBSERVED_AT
+    assert sensor.extra_state_attributes["observation_fresh"] is False
+
+    coordinator.aws_observation = _obs(observed_at=later, rain_15m=0.0)
+
+    assert sensor.native_value == 0.0
+    assert sensor.extra_state_attributes["observation_time"] == later
+    assert sensor.extra_state_attributes["observation_fresh"] is True
+
+
+@pytest.mark.parametrize("obs", [None, _obs(temperature=None)])
+def test_keep_last_value_uses_restored_value_and_time(obs) -> None:
+    sensor = _sensor(_by_key("aws_temperature"), _keeping(obs))
+    sensor.async_get_last_sensor_data = AsyncMock(
+        return_value=SimpleNamespace(native_value=19.5, native_unit_of_measurement=None)
+    )
+    sensor.async_get_last_state = AsyncMock(
+        return_value=SimpleNamespace(
+            attributes={"observation_time": OBSERVED_AT.isoformat()}
+        )
+    )
+    asyncio.run(sensor.async_added_to_hass())
+
+    assert sensor.native_value == 19.5
+    assert sensor.extra_state_attributes["observation_time"] == OBSERVED_AT
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"), [({}, False), ({"keep_last_value": True}, True)]
+)
+def test_coordinator_reads_keep_last_value(data, expected) -> None:
+    from custom_components.kma.coordinator import KmaAwsCoordinator
+
+    entry = SimpleNamespace(entry_id="entry-1", async_on_unload=MagicMock())
+    subentry = SimpleNamespace(
+        subentry_id="sub-1", data={"aws_station_id": 108, **data}
+    )
+    coordinator = KmaAwsCoordinator(MagicMock(), MagicMock(), entry, subentry)
+
+    assert coordinator.keep_last_value is expected

@@ -13,6 +13,8 @@ SUBENTRY_TYPE_AWS_STATION = "aws_station"
 # `aws_station` 서브엔트리 하나가 관측소 하나(양의 정수 지점번호)를 소유한다.
 # Zone과 분리되어 있어 Zone 재구성/삭제가 AWS 관리·이력에 영향을 주지 않는다.
 CONF_AWS_STATION_ID = "aws_station_id"
+# 관측소별 옵션. 켜면 새 관측에서 결측인 항목은 마지막 유효값을 유지한다(기본 꺼짐).
+CONF_AWS_KEEP_LAST_VALUE = "keep_last_value"
 
 # 자동 폴링 주기(초). 예보 scan_interval(5~180분)을 상속하지 않는다.
 #
