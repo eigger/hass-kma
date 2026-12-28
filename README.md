@@ -326,6 +326,7 @@ Supports real-time 1-minute telemetry from 720 built-in ASOS/AWS/SG stations acr
 * **Isolated Subentry**: Add or remove weather stations independently from your location zones.
 * **Fixed 5-minute Polling**: Throttled to ~301 seconds to protect rate limits and prevent duplicate calls.
 * **Resilience**: Cached observations persist across network disruptions and Home Assistant reboots until fresh data arrives (`observation_fresh` flag indicates data timeliness).
+* **Keep last value (optional, off by default)**: Turn it on when adding a station, or later from that station's reconfigure menu. A field missing from a new observation then keeps its last received value instead of `unknown`. This **includes rain and wind direction (also calm, 360)**, so an older value can remain visible. The sensor's `observation_time` / `observation_fresh` attributes then refer to when the shown value was observed. There is no time limit, and held values are recorded in history and statistics.
 
 ---
 

@@ -1916,8 +1916,10 @@ class KmaAwsSensor(CoordinatorEntity[KmaAwsCoordinator], RestoreSensor):
         self.entity_id = "sensor." + slugify(
             f"AWS {coordinator.aws_station_id} {AWS_OBJECT_ID_NAMES[description.key]}"
         )
-        # 재시작 직후 첫 관측을 받기 전까지 보여줄 이전 값(RestoreSensor).
-        self._restored_value: Any = None
+        # 마지막 유효값과 그 관측시각. 재시작 직후에는 RestoreSensor로 복원한
+        # 값이며, "마지막 값 유지" 옵션이 켜져 있으면 결측 항목에도 이 값을 쓴다.
+        self._last_value: Any = None
+        self._last_observed_at: datetime.datetime | None = None
 
     async def async_added_to_hass(self) -> None:
         """재시작 후 첫 조회가 성공하기 전까지 마지막 값을 복원해 보여준다."""
@@ -1930,7 +1932,26 @@ class KmaAwsSensor(CoordinatorEntity[KmaAwsCoordinator], RestoreSensor):
                 unit is None
                 or unit == self.entity_description.native_unit_of_measurement
             ):
-                self._restored_value = last.native_value
+                self._last_value = last.native_value
+        if self.coordinator.keep_last_value and self._last_value is not None:
+            state = await self.async_get_last_state()
+            observed_at = state.attributes.get("observation_time") if state else None
+            if isinstance(observed_at, str):
+                self._last_observed_at = dt_util.parse_datetime(observed_at)
+
+    def _current(self) -> tuple[Any, datetime.datetime | None]:
+        """표시할 값과 그 값이 관측된 시각."""
+        obs = self.coordinator.aws_observation
+        if obs is None:
+            # 첫 관측 전에는 복원한 이전 값을 보여준다(없으면 None).
+            return self._last_value, self._last_observed_at
+        value = getattr(obs, AWS_VALUE_ATTRS[self.entity_description.key])
+        if value is not None:
+            self._last_value = value
+            self._last_observed_at = obs.observed_at
+        elif self.coordinator.keep_last_value and self._last_value is not None:
+            return self._last_value, self._last_observed_at
+        return value, obs.observed_at
 
     @property
     def available(self) -> bool:
@@ -1940,28 +1961,31 @@ class KmaAwsSensor(CoordinatorEntity[KmaAwsCoordinator], RestoreSensor):
         `observation_fresh` 속성으로 판단한다. 관측도 복원값도 없으면 unavailable.
         """
         return super().available and (
-            self.coordinator.aws_observation is not None
-            or self._restored_value is not None
+            self.coordinator.aws_observation is not None or self._last_value is not None
         )
 
     @property
     def native_value(self) -> Any:
         """관측값. 관측시각 센서는 KST aware datetime, 나머지는 숫자/None."""
-        obs = self.coordinator.aws_observation
-        if obs is None:
-            # 첫 관측 전에는 복원한 이전 값을 보여준다(없으면 None).
-            return self._restored_value
-        return getattr(obs, AWS_VALUE_ATTRS[self.entity_description.key])
+        return self._current()[0]
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """지점번호·관측시각·최근 AWS 상태를 공개 속성으로 노출한다."""
         obs = self.coordinator.aws_observation
         data = self.coordinator.data or {}
+        observed_at = obs.observed_at if obs is not None else None
+        fresh = self.coordinator.aws_observation_fresh
+        if self.coordinator.keep_last_value:
+            # 유지 중인 값은 새 스냅샷이 아니라 그 값이 관측된 시각을 알려준다.
+            observed_at = self._current()[1]
+            fresh = observed_at is not None and (
+                self.coordinator.is_observation_fresh(observed_at)
+            )
         return {
             "station_id": self.coordinator.aws_station_id,
-            "observation_time": obs.observed_at if obs is not None else None,
-            "observation_fresh": self.coordinator.aws_observation_fresh,
+            "observation_time": observed_at,
+            "observation_fresh": fresh,
             "status": self.coordinator.aws_status,
             "error_count": data.get("error_count", 0),
         }

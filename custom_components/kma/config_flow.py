@@ -24,6 +24,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import KmaApiClient, KmaApiError, KmaAuthError
 from .aws_stations import AWS_STATION_CATALOG
 from .const import (
+    CONF_AWS_KEEP_LAST_VALUE,
     CONF_AWS_STATION_ID,
     DOMAIN,
     SUBENTRY_TYPE_AWS_STATION,
@@ -291,11 +292,10 @@ class ZoneSubentryFlowHandler(ConfigSubentryFlow):
 
 
 class AwsStationSubentryFlowHandler(ConfigSubentryFlow):
-    """AWS 관측소 서브엔트리 추가 흐름.
+    """AWS 관측소 서브엔트리 추가/재구성 흐름.
 
     지점번호는 서브엔트리 고유ID이자 안정 식별자라 생성 후 바꿀 수 없다. 그래서
-    재구성 스텝을 두지 않는다 — HA는 `async_step_reconfigure`가 없으면 재구성
-    버튼을 노출하지 않으므로, 잘못된 재구성 동작이 생기지 않는다.
+    재구성에서는 "마지막 값 유지" 옵션만 바꾼다.
     """
 
     async def async_step_user(
@@ -324,14 +324,42 @@ class AwsStationSubentryFlowHandler(ConfigSubentryFlow):
                 else:
                     return self.async_create_entry(
                         title=aws_station_title(station),
-                        data={CONF_AWS_STATION_ID: station},
+                        data={
+                            CONF_AWS_STATION_ID: station,
+                            CONF_AWS_KEEP_LAST_VALUE: user_input[
+                                CONF_AWS_KEEP_LAST_VALUE
+                            ],
+                        },
                         unique_id=str(station),
                     )
 
         schema = vol.Schema(
-            {vol.Required(CONF_AWS_STATION_ID): _aws_station_selector()}
+            {
+                vol.Required(CONF_AWS_STATION_ID): _aws_station_selector(),
+                vol.Optional(CONF_AWS_KEEP_LAST_VALUE, default=False): bool,
+            }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """AWS 관측소 옵션 변경(지점번호는 고정)."""
+        subentry = self._get_reconfigure_subentry()
+        if user_input is not None:
+            return self.async_update_and_abort(
+                self._get_entry(), subentry, data_updates=user_input
+            )
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_AWS_KEEP_LAST_VALUE,
+                    default=subentry.data.get(CONF_AWS_KEEP_LAST_VALUE, False),
+                ): bool,
+            }
+        )
+        return self.async_show_form(step_id="reconfigure", data_schema=schema)
 
 
 class KmaOptionsFlowHandler(config_entries.OptionsFlow):

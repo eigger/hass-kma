@@ -58,7 +58,20 @@
           "title": "Add an AWS Station",
           "description": "Search by station name, region or number, then select from the list. Sensors update roughly every 5 minutes.",
           "data": {
-            "aws_station_id": "Station"
+            "aws_station_id": "Station",
+            "keep_last_value": "Keep last value"
+          },
+          "data_description": {
+            "keep_last_value": "When a field is missing from a new observation, keep showing its last received value (rain included). The observation_time attribute shows when that value was observed."
+          }
+        },
+        "reconfigure": {
+          "title": "AWS Station Settings",
+          "data": {
+            "keep_last_value": "Keep last value"
+          },
+          "data_description": {
+            "keep_last_value": "When a field is missing from a new observation, keep showing its last received value (rain included). The observation_time attribute shows when that value was observed."
           }
         }
       },
@@ -67,10 +80,12 @@
         "already_configured": "This station is already added."
       },
       "abort": {
-        "already_configured": "This station is already added."
+        "already_configured": "This station is already added.",
+        "reconfigure_successful": "Settings updated."
       },
       "initiate_flow": {
-        "user": "Add AWS station"
+        "user": "Add AWS station",
+        "reconfigure": "Configure AWS station"
       },
       "entry_type": "AWS Station"
     }

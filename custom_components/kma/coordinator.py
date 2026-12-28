@@ -31,6 +31,7 @@ from .const import (
     AWS_FUTURE_TOLERANCE_MINUTES,
     AWS_MAX_OBSERVATION_AGE_MINUTES,
     AWS_POLL_INTERVAL_SECONDS,
+    CONF_AWS_KEEP_LAST_VALUE,
     CONF_AWS_STATION_ID,
     DOMAIN,
     LAND_ZONE_TO_AREA_NO,
@@ -905,6 +906,7 @@ class KmaAwsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client = client
         self.subentry = subentry
         self.aws_station_id = int(subentry.data[CONF_AWS_STATION_ID])
+        self.keep_last_value = bool(subentry.data.get(CONF_AWS_KEEP_LAST_VALUE, False))
         # 부모 엔트리 ID + 지점번호 기반의 안정 식별 키(서브엔트리 ID와 무관).
         # 삭제/재추가해도 같은 지점이면 디바이스/엔티티 정체성이 재사용된다.
         self.aws_unique_key = aws_station_key(
@@ -963,7 +965,11 @@ class KmaAwsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         obs = self.aws_observation
         if obs is None:
             return False
-        age = self._now() - obs.observed_at.astimezone(datetime.timezone.utc)
+        return self.is_observation_fresh(obs.observed_at)
+
+    def is_observation_fresh(self, observed_at: datetime.datetime) -> bool:
+        """관측시각 하나에 대한 신선도 판정(유지 중인 이전 값에도 쓴다)."""
+        age = self._now() - observed_at.astimezone(datetime.timezone.utc)
         return (
             -timedelta(minutes=AWS_FUTURE_TOLERANCE_MINUTES)
             <= age
